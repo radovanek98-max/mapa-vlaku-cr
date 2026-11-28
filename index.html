@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vonatinfó ČR – Živá mapa vlaků (OpenStreetMap)</title>
+   • <link rel="stylesheet" href="/leaflet.css" />
+        <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #2563eb;
+            --gold: #facc15;
+            --surface: rgba(255, 255, 255, 0.94);
+            --surface-solid: #ffffff;
+            --border: rgba(226, 232, 240, 0.9);
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --shadow-lg: 0 12px 32px -4px rgba(15, 23, 42, 0.22), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+            --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.12);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #e2e8f0; color: var(--text-main); }
+
+        #mav-header {
+            position: fixed; top: 12px; left: 12px; right: 12px; height: 54px;
+            background: rgba(15, 23, 42, 0.90);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 14px;
+            color: #ffffff;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; z-index: 1000;
+            box-shadow: var(--shadow-lg);
+        }
+        .mav-brand { display: flex; align-items: center; gap: 10px; }
+        .mav-logo-badge {
+            background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%);
+            color: #0f172a; font-weight: 800; font-size: 12px;
+            padding: 4px 10px; border-radius: 8px; letter-spacing: 0.6px;
+            box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35);
+        }
+        .mav-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; color: #f8fafc; }
+
+        .mav-search-wrap { position: relative; width: 330px; }
+        #global-search {
+            width: 100%; height: 36px; padding: 0 14px; border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff; font-size: 13px; transition: all 0.2s ease;
+        }
+        #global-search::placeholder { color: #cbd5e1; }
+        #global-search:focus {
+            outline: none; background: #ffffff; color: #0f172a;
+            border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+        }
+        #global-search:focus::placeholder { color: #94a3b8; }
+
+        #search-dropdown {
+            position: absolute; top: 42px; left: 0; right: 0;
+            background: var(--surface-solid); color: var(--text-main);
+            border: 1px solid #e2e8f0; border-radius: 12px;
+            box-shadow: var(--shadow-lg); max-height: 310px; overflow-y: auto;
+            z-index: 1200; display: none; padding: 4px;
+        }
+        .search-item {
+            padding: 8px 10px; font-size: 12.5px; border-radius: 8px; cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            transition: background 0.15s ease;
+        }
+        .search-item:hover { background: #f1f5f9; }
+        .search-tag {
+            font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+            background: #dbeafe; color: #1d4ed8; white-space: nowrap; letter-spacing: 0.3px;
+        }
+
+        .mav-status { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+        .legend-group {
+            display: flex; align-items: center; gap: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 5px 12px; border-radius: 10px; color: #e2e8f0; font-weight: 500;
+        }
+        .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 3px; }
+
+        #btn-alerts {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 5px;
+            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35); transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        #btn-alerts:hover { transform: translateY(-1px); filter: brightness(1.08); }
+
+        #live-stats {
+            background: rgba(250, 204, 21, 0.15); border: 1px solid rgba(250, 204, 21, 0.3);
+            padding: 5px 10px; border-radius: 10px; font-weight: 600; color: #fde047 !important;
+        }
+
+        #map { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1; }
+        .leaflet-top { top: 76px !important; }
+        .leaflet-left { left: 12px !important; }
+        .leaflet-control-zoom, .leaflet-control-layers {
+            border: 1px solid rgba(226, 232, 240, 0.9) !important;
+            border-radius: 12px !important; overflow: hidden;
+            box-shadow: var(--shadow-sm) !important;
+        }
+        .leaflet-control-layers-toggle {
+            background-image: none !important; width: auto !important; height: auto !important;
+            padding: 7px 11px !important; font-weight: 700; font-size: 12px;
+            color: #0f172a !important; text-decoration: none; background: #ffffff;
+        }
+        .leaflet-control-layers-toggle::after { content: "🗺️ Vrstvy"; }
+
+        #info-window {
+            position: fixed; top: 78px; right: 14px; width: 470px; max-width: calc(100vw - 28px);
+            max-height: calc(100vh - 94px);
+            background: var(--surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            z-index: 1100; display: none; flex-direction: column; overflow: hidden;
+            animation: slideInPanel 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes slideInPanel {
+            from { opacity: 0; transform: translateY(8px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .win-header {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #ffffff; padding: 12px 16px;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 14px; font-weight: 700; letter-spacing: -0.1px;
+        }
+        .win-close {
+            background: rgba(255, 255, 255, 0.14); color: #f8fafc; border: 1px solid rgba(255,255,255,0.18);
+            font-weight: 700; padding: 4px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+            transition: background 0.15s ease;
+        }
+        .win-close:hover { background: rgba(255, 255, 255, 0.25); }
+        .win-body { padding: 14px; overflow-y: auto; flex: 1; font-size: 13px; color: var(--text-main); }
+
+        .alert-banner {
+            background: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid #ef4444;
+            border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px;
+        }
+        .alert-banner-title { color: #b91c1c; font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+        .alert-banner-desc { color: #374151; line-height: 1.45; }
+
+        @keyframes pulseAlert {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6), 0 3px 8px rgba(0,0,0,0.4); }
+            50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0), 0 3px 8px rgba(0,0,0,0.4); }
+        }
+        .map-alert-icon {
+            width: 28px; height: 28px;
+            background: #facc15; color: #dc2626;
+            border: 2.5px solid #dc2626;
+            border-radius: 50%;
+            font-weight: 900; font-size: 17px; line-height: 23px; text-align: center;
+            animation: pulseAlert 2.2s infinite;
+            transform: translate(-14px, -14px);
+            cursor: pointer; transition: transform 0.15s ease;
+        }
+        .map-alert-icon:hover { transform: translate(-14px, -14px) scale(1.2); }
+
+        .mav-meta-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+            background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px;
+            border-radius: 12px; margin-bottom: 12px; font-size: 12px;
+        }
+        .mav-meta-grid div strong { color: #475569; font-weight: 600; }
+        .train-commercial-name { color: #2563eb; font-style: italic; font-weight: 700; }
+
+        .razeni-wrap {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;
+            padding: 10px; margin-bottom: 12px; overflow-x: auto; white-space: nowrap;
+        }
+        .razeni-track {
+            display: inline-flex; align-items: flex-end; gap: 2px;
+            border-bottom: 3px solid #64748b; padding-bottom: 4px;
+        }
+        .vuz-item { display: inline-flex; flex-direction: column; align-items: center; }
+        .vuz-item img { height: 50px; display: block; }
+        .vuz-lbl { font-size: 9.5px; color: #475569; font-weight: 600; margin-top: 3px; max-width: 75px; overflow: hidden; text-overflow: ellipsis; }
+
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+        th {
+            background: #f1f5f9; color: #334155; text-align: left; padding: 8px 10px;
+            font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
+            border-bottom: 1px solid #cbd5e1; position: sticky; top: 0; z-index: 2;
+        }
+        th:first-child { border-top-left-radius: 8px; }
+        th:last-child { border-top-right-radius: 8px; }
+        td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; transition: background 0.12s ease; }
+        tr:hover td { background: #eff6ff; }
+
+        .plat-badge {
+            display: inline-block; min-width: 26px; text-align: center;
+            background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+            font-weight: 700; font-size: 11px; padding: 2px 6px; border-radius: 6px;
+        }
+
+        tr.st-passed td { color: #94a3b8; background: #fafafa; }
+        tr.st-passed td.st-name { text-decoration: line-through; }
+        tr.st-next td { background: #fefce8 !important; font-weight: 700; border-top: 1px solid #fde047; border-bottom: 1px solid #fde047; }
+
+        .badge { padding: 3px 7px; border-radius: 6px; font-weight: 700; font-size: 11px; color: #fff; white-space: nowrap; display: inline-block; }
+        .b-ok { background: #16a34a; }
+        .b-mid { background: #f97316; }
+        .b-high { background: #ef4444; }
+
+        
+        /* Autentické ikony vlaků ve stylu MÁV Vonatinfó */
+        .vonat-marker {
+            display: inline-flex; align-items: center; gap: 4px;
+            transform: translate(-14px, -50%);
+            cursor: pointer; white-space: nowrap;
+            transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+            filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.38));
+        }
+        .vonat-marker:hover { transform: translate(-14px, -50%) scale(1.15); z-index: 9999 !important; }
+        .vonat-svg-wrap {
+            width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .vonat-label {
+            color: #ffffff; font-size: 11px; font-weight: 800;
+            padding: 2px 7px; border-radius: 6px;
+            border: 1.5px solid #ffffff;
+            letter-spacing: 0.1px; line-height: 1.2;
+            text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+        }
+        .vonat-marker.compact-mode .vonat-label { display: none; }
+        .vonat-marker.compact-mode:hover .vonat-label { display: inline-block; }
+
+
+        .station-dot {
+            width: 11px; height: 11px; background: #facc15; border: 2.5px solid #0f172a;
+            border-radius: 50%; cursor: pointer; transform: translate(-5.5px, -5.5px);
+            box-shadow: 0 1px 4px rgba(0,0,0,0.4); transition: transform 0.15s ease;
+        }
+        .station-dot:hover { transform: translate(-5.5px, -5.5px) scale(1.35); }
+    
+        /* Tmavý režim (Dark Mode) */
+        
+        body.dark-mode .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
+        }
+
+        body.dark-mode { background: #090d16; color: #f1f5f9; }
+        body.dark-mode #info-window {
+            background: rgba(15, 23, 42, 0.94);
+            border-color: rgba(51, 65, 85, 0.9);
+            color: #f1f5f9;
+        }
+        body.dark-mode .win-body { color: #e2e8f0; }
+        body.dark-mode .mav-meta-grid {
+            background: #1e293b; border-color: #334155; color: #f1f5f9;
+        }
+        body.dark-mode .mav-meta-grid div strong { color: #94a3b8; }
+        body.dark-mode .razeni-wrap { background: #1e293b; border-color: #334155; }
+        body.dark-mode .vuz-lbl { color: #cbd5e1; }
+        body.dark-mode th {
+            background: #1e293b; color: #cbd5e1; border-bottom-color: #334155;
+        }
+        body.dark-mode td { border-bottom-color: #1e293b; color: #e2e8f0; }
+        body.dark-mode tr:hover td { background: #1e3a8a; }
+        body.dark-mode tr.st-passed td { color: #64748b; background: #0f172a; }
+        body.dark-mode tr.st-next td {
+            background: rgba(250, 204, 21, 0.16) !important;
+            color: #fef08a; border-color: rgba(250, 204, 21, 0.35);
+        }
+        body.dark-mode .plat-badge {
+            background: #1e3a8a; color: #93c5fd; border-color: #3b82f6;
+        }
+        body.dark-mode .alert-banner {
+            background: rgba(127, 29, 29, 0.35); border-color: #991b1b; color: #fecaca;
+        }
+        body.dark-mode .alert-banner-title { color: #fca5a5; }
+        body.dark-mode .alert-banner-desc { color: #e2e8f0; }
+        body.dark-mode #search-dropdown {
+            background: #0f172a; border-color: #334155; color: #f1f5f9;
+        }
+        body.dark-mode .search-item:hover { background: #1e293b; }
+        body.dark-mode .leaflet-control-layers,
+        body.dark-mode .leaflet-control-zoom a {
+            background: #0f172a !important; color: #f8fafc !important; border-color: #334155 !important;
+        }
+        body.dark-mode .leaflet-control-layers-toggle { color: #facc15 !important; background: #0f172a !important; }
+
+        #btn-theme {
+            background: rgba(255, 255, 255, 0.12); color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 700;
+            cursor: pointer; transition: background 0.15s ease;
+        }
+        #btn-theme:hover { background: rgba(255, 255, 255, 0.24); }
+
+        /* Responzivní zobrazení (Tablet a Mobil) */
+        @media (max-width: 1120px) {
+            .legend-group { display: none; }
+            .mav-search-wrap { width: 250px; }
+        }
+        @media (max-width: 720px) {
+            #mav-header {
+                height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 12px;
+                top: 8px; left: 8px; right: 8px;
+            }
+            .mav-brand { order: 1; }
+            .mav-status { order: 2; gap: 6px; }
+            .mav-search-wrap { order: 3; width: 100%; }
+            .mav-title { font-size: 13.5px; }
+            #live-stats { font-size: 11px; padding: 4px 8px; }
+            #btn-alerts { font-size: 11px; padding: 5px 8px; }
+            .leaflet-top { top: 112px !important; }
+            .leaflet-left { left: 8px !important; }
+
+            #info-window {
+                top: auto; left: 8px; right: 8px; bottom: 8px;
+                width: auto; max-width: none; max-height: 62vh;
+                border-radius: 16px;
+            }
+            .mav-meta-grid { grid-template-columns: 1fr; gap: 5px; }
+            th, td { padding: 7px 6px; font-size: 12px; }
+        }
+
+    
+        /* Lišta rychlých filtrů a oblíbených stanic */
+        #pro-toolbar {
+            position: fixed; top: 72px; left: 60px; right: 14px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+            z-index: 950; pointer-events: none;
+        }
+        .pro-pill-bar {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.95);
+            border-radius: 11px; padding: 4px 8px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+            pointer-events: auto; font-size: 11.5px;
+        }
+        body.dark-mode .pro-pill-bar {
+            background: rgba(15, 23, 42, 0.92);
+            border-color: rgba(51, 65, 85, 0.9); color: #f1f5f9;
+        }
+        .pro-select {
+            border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a;
+            border-radius: 7px; padding: 3px 7px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+        }
+        body.dark-mode .pro-select {
+            background: #1e293b; color: #f8fafc; border-color: #475569;
+        }
+        .fav-chip {
+            background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+            border-radius: 7px; padding: 3px 8px; font-size: 11px; font-weight: 700;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+            transition: transform 0.12s ease;
+        }
+        .fav-chip:hover { transform: translateY(-1px); background: #dbeafe; }
+        body.dark-mode .fav-chip { background: #1e3a8a; color: #93c5fd; border-color: #3b82f6; }
+
+        .win-action-btn {
+            background: rgba(250, 204, 21, 0.18); color: #facc15;
+            border: 1px solid rgba(250, 204, 21, 0.4);
+            font-weight: 700; padding: 4px 9px; border-radius: 8px;
+            cursor: pointer; font-size: 11.5px; margin-right: 6px;
+        }
+        .win-action-btn.active { background: #facc15; color: #0f172a; }
+        #live-stats { cursor: pointer; transition: transform 0.15s ease; }
+        #live-stats:hover { transform: translateY(-1px); }
+
+        @media (max-width: 720px) {
+            #pro-toolbar { top: 114px; left: 8px; right: 8px; }
+        }
+
+    
+        /* Plynulý pohyb značek vlaků po mapě */
+        .leaflet-marker-icon.smooth-train-icon { transition: none !important; }
+        .vonat-svg-wrap {
+            transition: transform 0.8s ease-out;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="mav-header">
+    <div class="mav-brand">
+        <span class="mav-logo-badge">VONATINFÓ</span>
+        <span class="mav-title">Živá mapa vlaků ČR</span>
+    </div>
+
+    <div class="mav-search-wrap">
+        <input type="text" id="global-search" placeholder="Hledat vlak (např. Pendolino, EC 173) nebo stanici..." oninput="handleGlobalSearch(this.value)">
+        <div id="search-dropdown"></div>
+    </div>
+
+    <div class="mav-status">
+        <button class="win-close" style="margin-right:4px;" onclick="event.stopPropagation(); openRoutePlannerModal()" title="Vyhledat spojení Odkud -> Kam">🧭 Spojení</button>
+        <button id="btn-gps" class="win-close" style="margin-right:4px;" onclick="event.stopPropagation(); locateMyPosition()" title="Moje GPS poloha">📍</button>
+        <button id="btn-theme" onclick="event.stopPropagation(); toggleTheme()" title="Přepnout světlý / tmavý režim">🌙</button>
+        <button id="btn-alerts" onclick="showAllAlerts()">⚠️ Mimořádnosti (0)</button>
+        <div class="legend-group">
+            <span><i class="leg-dot" style="background:#0284c7;"></i> Náskok</span>
+            <span><i class="leg-dot" style="background:#16a34a;"></i> 0–4 min</span>
+            <span><i class="leg-dot" style="background:#ea580c;"></i> 5–14 min</span>
+            <span><i class="leg-dot" style="background:#dc2626;"></i> 15+ min</span>
+        </div>
+        <span id="live-stats" onclick="event.stopPropagation(); showTrafficDashboard()" title="Klikněte pro dispečerský přehled provozu ČR" style="font-weight:700; color:#facc15;">Načítám...</span>
+    </div>
+</div>
+
+        <div id="pro-toolbar">
+        <div class="pro-pill-bar">
+            <span>🔍</span>
+            <select id="flt-agency" class="pro-select" onchange="applyTrainFilters()">
+                <option value="">Všichni dopravci</option>
+                <option value="české dráhy">České dráhy</option>
+                <option value="regiojet">RegioJet</option>
+                <option value="leo express">Leo Express</option>
+                <option value="arriva">Arriva</option>
+                <option value="gw train">GW Train</option>
+            </select>
+            <select id="flt-cat" class="pro-select" onchange="applyTrainFilters()">
+                <option value="">Všechny vlaky</option>
+                <option value="long">Dálkové (EC/IC/RJ/Ex/R)</option>
+                <option value="reg">Regionální (Os/Sp)</option>
+            </select>
+            <select id="flt-delay" class="pro-select" onchange="applyTrainFilters()">
+                <option value="0">Jakékoliv zpoždění</option>
+                <option value="5">Zpoždění 5+ min</option>
+                <option value="15">Zpoždění 15+ min</option>
+            </select>
+        </div>
+        <div id="fav-stations-bar" class="pro-pill-bar" style="display:none;"></div>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="info-window">
+
+    <div class="win-header">
+        <span id="win-title">Informace</span>
+        <button class="win-close" onclick="closeInfoWindow()">✕ Zavřít</button>
+    </div>
+    <div class="win-body" id="win-content"></div>
+</div>
+<script src="/leaflet.js"></script>
+<script>
+    const osmStandard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap | Data: Oběhy.cz & vagonWEB'
+    });
+    const openRailway = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenRailwayMap'
+    });
+
+    const map = L.map('map', {
+        center: [49.8, 15.5],
+        zoom: 8,
+        layers: [osmStandard]
+    });
+
+    
+
+    L.control.layers(
+        { "OpenStreetMap (Klasická)": osmStandard },
+        { "Železniční síť (OpenRailwayMap)": openRailway },
+        { position: 'topleft' }
+    ).addTo(map);
+
+    let trainsLayer = L.layerGroup().addTo(map);
+    let stationsLayer = L.layerGroup().addTo(map);
+    let alertsLayer = L.layerGroup().addTo(map);
+    let routeLayer = L.layerGroup().addTo(map);
+
+    let allTrainsCache = [];
+    let allAlertsCache = [];
+    let isDragging = false;
+    let currentOpenTripId = null;
+        currentOpenStopId = null;
+
+    const LABEL_ZOOM_THRESHOLD = 10;
+
+    map.on('dragstart', () => { isDragging = true; });
+    map.on('dragend', () => { setTimeout(() => { isDragging = false; }, 100); });
+    map.on('click', () => {
+        if (!isDragging) closeInfoWindow();
+    });
+
+    document.addEventListener('click', (e) => {
+        const win = document.getElementById('info-window');
+        const searchWrap = document.querySelector('.mav-search-wrap');
+        if (!searchWrap.contains(e.target)) {
+            document.getElementById('search-dropdown').style.display = 'none';
+        }
+        if (win.style.display === 'flex' && !win.contains(e.target) && !e.target.closest('.vonat-marker') && !e.target.closest('.station-dot') && !e.target.closest('.map-alert-icon') && !e.target.closest('#btn-alerts') && !e.target.closest('#map')) {
+            closeInfoWindow();
+        }
+    });
+
+    function clearTrainRoute() {
+        routeLayer.clearLayers();
+    }
+
+    function closeInfoWindow() {
+        currentOpenTripId = null;
+        document.getElementById('info-window').style.display = 'none';
+        clearTrainRoute();
+    }
+
+    function openInfoWindow(title, htmlContent) {
+        document.getElementById('win-title').innerHTML = title;
+        document.getElementById('win-content').innerHTML = htmlContent;
+        document.getElementById('info-window').style.display = 'flex';
+    }
+
+    function getDelayColor(delay) {
+        if (delay < 0) return '#0284c7';
+        if (delay <= 4) return '#16a34a';
+        if (delay <= 14) return '#ea580c';
+        return '#dc2626';
+    }
+
+    function getDelayBadge(delay) {
+        if (delay <= 0) return `<span class="badge b-ok">Včas</span>`;
+        const cls = delay <= 4 ? 'b-ok' : (delay <= 14 ? 'b-mid' : 'b-high');
+        return `<span class="badge ${cls}">+${delay} min</span>`;
+    }
+
+    function getBoardDelayBadge(delay) {
+        if (delay < 5) return '';
+        const rounded5 = Math.floor(delay / 5) * 5;
+        const cls = rounded5 <= 14 ? 'b-mid' : 'b-high';
+        return `<span class="badge ${cls}">+${rounded5} min</span>`;
+    }
+
+    function renderAlertsBanners(alertsList) {
+        if (!alertsList || alertsList.length === 0) return '';
+        return alertsList.map(al => `
+            <div class="alert-banner">
+                <div class="alert-banner-title">⚠️ ${al.title}</div>
+                <div class="alert-banner-desc">${al.description || ''}</div>
+                ${al.stop_names && al.stop_names.length ? `<div style="margin-top:4px; font-size:11px; color:#7f1d1d;"><strong>Dotčené stanice:</strong> ${al.stop_names.join(', ')}</div>` : ''}
+            </div>
+        `).join('');
+    }
+
+    function showSingleAlert(alertId) {
+        clearTrainRoute();
+        const al = allAlertsCache.find(a => a.id === alertId);
+        if (!al) return;
+        const html = renderAlertsBanners([al]) +
+            `<div style="font-size:11px; color:#64748b;">Zdroj: ${al.source}</div>`;
+        openInfoWindow('⚠️ Detail mimořádnosti', html);
+    }
+
+    function showAllAlerts() {
+        clearTrainRoute();
+        if (!allAlertsCache || allAlertsCache.length === 0) {
+            openInfoWindow('⚠️ Mimořádnosti v provozu', '<p>Aktuálně nejsou hlášeny žádné mimořádnosti.</p>');
+            return;
+        }
+        const html = allAlertsCache.map(al => {
+            const zoomBtn = (al.lat && al.lon)
+                ? `<button onclick="map.setView([${al.lat}, ${al.lon}], 12); showSingleAlert('${al.id}')" style="margin-top:5px; background:#0f172a; color:#fff; border:none; padding:3px 7px; border-radius:2px; font-size:11px; cursor:pointer;">📍 Zobrazit na mapě</button>`
+                : '';
+            return `
+                <div class="alert-banner">
+                    <div class="alert-banner-title">⚠️ ${al.title}</div>
+                    <div class="alert-banner-desc">${al.description || ''}</div>
+                    ${zoomBtn}
+                </div>
+            `;
+        }).join('');
+        openInfoWindow(`⚠️ Mimořádnosti v provozu (${allAlertsCache.length})`, html);
+    }
+
+    function updateMarkerLabelVisibility() {
+        const isCompact = map.getZoom() < LABEL_ZOOM_THRESHOLD;
+        document.querySelectorAll('.vonat-marker').forEach(el => {
+            el.classList.toggle('compact-mode', isCompact);
+        });
+    }
+
+    map.on('zoomend', updateMarkerLabelVisibility);
+
+    function drawTrainRoute(schedule, trainPos, shapeCoords) {
+        clearTrainRoute();
+        if (!schedule || schedule.length === 0) return;
+
+        const hasDetour = schedule.some(s => s.skipped || s.detour_added);
+        const validStops = schedule.filter(s => s.lat != null && s.lon != null && !s.skipped);
+        if (validStops.length === 0) return;
+
+        if (shapeCoords && shapeCoords.length > 1 && !hasDetour) {
+            L.polyline(shapeCoords, { color: '#facc15', weight: 7, opacity: 0.7 }).addTo(routeLayer);
+            L.polyline(shapeCoords, { color: '#0f172a', weight: 4, opacity: 0.9 }).addTo(routeLayer);
+        } else {
+            const passedPts = [];
+            const remainingPts = [];
+
+            validStops.forEach(st => {
+                if (st.passed) {
+                    passedPts.push([st.lat, st.lon]);
+                } else {
+                    remainingPts.push([st.lat, st.lon]);
+                }
+            });
+
+            if (trainPos && trainPos.length === 2) {
+                if (passedPts.length > 0) passedPts.push(trainPos);
+                remainingPts.unshift(trainPos);
+            } else if (passedPts.length > 0 && remainingPts.length > 0) {
+                remainingPts.unshift(passedPts[passedPts.length - 1]);
+            }
+
+            if (passedPts.length > 1) {
+                L.polyline(passedPts, {
+                    color: '#64748b', weight: 4, opacity: 0.65, dashArray: '6, 6'
+                }).addTo(routeLayer);
+            }
+
+            if (remainingPts.length > 1) {
+                L.polyline(remainingPts, { color: '#facc15', weight: 7, opacity: 0.85 }).addTo(routeLayer);
+                L.polyline(remainingPts, { color: '#0f172a', weight: 4, opacity: 0.95 }).addTo(routeLayer);
+            }
+        }
+
+        validStops.forEach(st => {
+            const fillColor = st.passed ? '#16a34a' : (st.is_next ? '#facc15' : '#ffffff');
+            const borderColor = st.passed ? '#ffffff' : '#0f172a';
+            const radius = st.is_next ? 6 : 4.5;
+
+            const circle = L.circleMarker([st.lat, st.lon], {
+                radius: radius,
+                fillColor: fillColor,
+                color: borderColor,
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 1
+            });
+            circle.on('click', (e) => {
+                L.DomEvent.stopPropagation(e);
+                loadStationBoard(st.stop_id);
+            });
+            circle.addTo(routeLayer);
+        });
+    }
+    
+    
+    let trainMarkersMap = {};
+
+    function updateTrainsSmoothly() {
+        const isCompact = map.getZoom() < 10;
+        const compactCls = isCompact ? 'compact-mode' : '';
+        const visibleIds = new Set();
+
+        allTrainsCache.filter(trainPassesFilter).forEach(t => {
+            if (t.lat == null || t.lon == null) return;
+            visibleIds.add(t.trip_id);
+            const color = getDelayColor(t.delay_min);
+            const delayTxt = t.delay_min > 0 ? ` +${t.delay_min}'` : (t.delay_min < 0 ? ` ${t.delay_min}'` : '');
+            const markerHtml = `<div class="vonat-marker ${compactCls}">
+                <div class="vonat-svg-wrap" style="transform: rotate(${t.bearing || 0}deg);">
+                    <svg width="28" height="28" viewBox="0 0 28 28">
+                        <path d="M14 1.5 L20.5 9.5 A9.5 9.5 0 1 1 7.5 9.5 Z" fill="${color}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+                        <circle cx="14" cy="15.5" r="3.2" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <span class="vonat-label" style="background:${color};">${t.train_number}${delayTxt}</span>
+            </div>`;
+
+            let m = trainMarkersMap[t.trip_id];
+            if (m) {
+                // Plynulý přesun existující značky na novou polohu bez probliknutí
+                m.setLatLng([t.lat, t.lon]);
+                const el = m.getElement();
+                if (el) {
+                    el.innerHTML = markerHtml;
+                }
+            } else {
+                const markerIcon = L.divIcon({
+                    className: 'smooth-train-icon',
+                    html: markerHtml,
+                    iconSize: null,
+                    iconAnchor: null,
+                });
+                m = L.marker([t.lat, t.lon], { icon: markerIcon, zIndexOffset: 5000 });
+                m.on('mouseover', function() { this.setZIndexOffset(10000); });
+                m.on('mouseout', function() { this.setZIndexOffset(5000); });
+                m.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    loadTrainDetail(t.trip_id);
+                });
+                m.addTo(trainsLayer);
+                trainMarkersMap[t.trip_id] = m;
+            }
+        });
+
+        // Odstraníme jen vlaky, které už dojely nebo neodpovídají filtru
+        Object.keys(trainMarkersMap).forEach(id => {
+            if (!visibleIds.has(id)) {
+                trainsLayer.removeLayer(trainMarkersMap[id]);
+                delete trainMarkersMap[id];
+            }
+        });
+    }
+
+    function renderAlertsOnMap() {
+        if (typeof alertsLayer === 'undefined') return;
+        alertsLayer.clearLayers();
+        (allAlertsCache || []).forEach(al => {
+            if (al.coords && al.coords.length > 0) {
+                al.coords.forEach(line => {
+                    if (line.length > 1) {
+                        const bgL = L.polyline(line, { color: '#dc2626', weight: 8, opacity: 0.85 });
+                        const fgL = L.polyline(line, { color: '#facc15', weight: 4, opacity: 0.95, dashArray: '8, 8' });
+                        bgL.on('click', (e) => { L.DomEvent.stopPropagation(e); showSingleAlert(al.id); });
+                        fgL.on('click', (e) => { L.DomEvent.stopPropagation(e); showSingleAlert(al.id); });
+                        bgL.addTo(alertsLayer);
+                        fgL.addTo(alertsLayer);
+                    }
+                });
+            }
+            if (al.lat != null && al.lon != null) {
+                const alertIcon = L.divIcon({
+                    className: '',
+                    html: `<div class="map-alert-icon">!</div>`,
+                    iconSize: null,
+                    iconAnchor: null,
+                });
+                const m = L.marker([al.lat, al.lon], { icon: alertIcon, zIndexOffset: 8000 });
+                m.on('mouseover', function() { this.setZIndexOffset(11000); });
+                m.on('mouseout', function() { this.setZIndexOffset(8000); });
+                m.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    showSingleAlert(al.id);
+                });
+                m.addTo(alertsLayer);
+            }
+        });
+    }
+
+    async function loadTrains() {
+        try {
+            const res = await fetch('/api/trains');
+            const data = await res.json();
+            allTrainsCache = data.trains || [];
+            allTrainsCache.forEach(t => {
+            const nowTs = Date.now();
+            if (prevTrainPos[t.trip_id]) {
+                const prev = prevTrainPos[t.trip_id];
+                const dtH = (nowTs - prev.ts) / 3600000;
+                if (dtH > 0.001) {
+                    const dLat = (t.lat - prev.lat) * 111.32;
+                    const dLon = (t.lon - prev.lon) * 111.32 * Math.cos(t.lat * Math.PI / 180);
+                    const distKm = Math.hypot(dLat, dLon);
+                    const spd = Math.round(distKm / dtH);
+                    if (spd >= 0 && spd <= 250) trainSpeedsKmh[t.trip_id] = spd;
+                }
+            }
+            prevTrainPos[t.trip_id] = { lat: t.lat, lon: t.lon, ts: nowTs };
+            if (followTripId && t.trip_id === followTripId) {
+                map.panTo([t.lat, t.lon], { animate: true });
+            }
+            });
+            allAlertsCache = data.alerts || [];
+            renderAlertsOnMap();
+
+            const st = data.stats || {};
+            document.getElementById('live-stats').textContent = `${data.count} vlaků | ${st.delayed || 0} se zpožděním`;
+            document.getElementById('btn-alerts').textContent = `⚠️ Mimořádnosti (${allAlertsCache.length})`;
+            renderAlertsOnMap();
+
+            updateTrainsSmoothly();
+        } catch (e) {
+            console.error("Chyba načítání vlaků:", e);
+        }
+    }
+
+    async function loadVisibleStations() {
+        stationsLayer.clearLayers();
+        if (map.getZoom() < 11) return;
+
+        const b = map.getBounds();
+        const url = `/api/stations_in_bounds?min_lat=${b.getSouth()}&max_lat=${b.getNorth()}&min_lon=${b.getWest()}&max_lon=${b.getEast()}`;
+        const res = await fetch(url);
+        const stations = await res.json();
+
+        stations.forEach(s => {
+            const icon = L.divIcon({
+                className: '',
+                html: `<div class="station-dot" title="${s.name}"></div>`,
+                iconSize: null,
+                iconAnchor: null,
+            });
+            const m = L.marker([s.lat, s.lon], { icon, zIndexOffset: 50 });
+            m.on('click', (e) => {
+                L.DomEvent.stopPropagation(e);
+                loadStationBoard(s.id);
+            });
+            m.addTo(stationsLayer);
+        });
+    }
+
+    map.on('moveend', loadVisibleStations);
+    
+    map.on('zoomstart', () => document.body.classList.add('is-zooming'));
+    map.on('zoomend', () => {
+        setTimeout(() => document.body.classList.remove('is-zooming'), 50);
+    });
+
+    map.on('zoomend', updateTrainsSmoothly);
+
+    async function loadTrainDetail(tripId, silent = false) {
+        currentOpenTripId = tripId;
+        if (!silent) openInfoWindow('Načítám detail vlaku...', '<p>Stahuji jízdní řád, trasu a fotografické řazení...</p>');
+
+        const tripRes = await fetch(`/api/trip?id=${encodeURIComponent(tripId)}`).then(r => r.json());
+        const t = tripRes.trip;
+
+        drawTrainRoute(tripRes.schedule, tripRes.train_pos, tripRes.shape_coords);
+
+        const razeniRes = await fetch(`/api/razeni?num=${encodeURIComponent(t.short_name)}`).then(r => r.json());
+
+        const displayName = razeniRes.train_name || t.train_name || '';
+        const nameSpan = displayName ? ` <span style="color:#facc15; font-style:italic;">${displayName}</span>` : '';
+
+        const alertsHtml = renderAlertsBanners(tripRes.alerts);
+
+        let razeniHtml = '';
+        if (razeniRes.images && razeniRes.images.length > 0) {
+            const wagons = razeniRes.images.map(img => `
+                <div class="vuz-item" title="${img.title}">
+                    <img src="${img.proxy_url}" alt="${img.title}">
+                    <span class="vuz-lbl">${img.title || 'Vůz'}</span>
+                </div>
+            `).join('');
+            razeniHtml = `
+                <div style="font-size:11px; font-weight:700; color:#0f172a; margin-bottom:4px;">Řazení vlaku (vagonWEB):</div>
+                <div class="razeni-wrap"><div class="razeni-track">${wagons}</div></div>
+            `;
+        }
+
+        const rows = tripRes.schedule.map(st => {
+            const rowCls = st.skipped ? 'st-passed' : (st.passed ? 'st-passed' : (st.is_next ? 'st-next' : ''));
+            const iconStatus = st.skipped
+                ? '<span style="color:#dc2626; font-weight:bold;">✕</span> '
+                : (st.detour_added ? '<span style="color:#7c3aed; font-weight:bold;">🔀</span> ' : (st.passed ? '<span style="color:#16a34a; font-weight:bold;">✓</span> ' : (st.is_next ? '<span style="color:#d97706;">➤</span> ' : '')));
+            const detourTag = st.skipped
+                ? ' <span class="badge b-high" style="font-size:9.5px;">ODŘEKNUTO</span>'
+                : (st.detour_added ? ' <span class="badge" style="background:#7c3aed;font-size:9.5px;">ODKLON</span>' : '');
+            const timeStr = st.departure ? st.departure.slice(0,5) : (st.arrival ? st.arrival.slice(0,5) : '');
+            const platHtml = st.live_platform ? `<span class="plat-badge">${st.live_platform}</span>` : '-';
+            return `
+                <tr class="${rowCls}" style="cursor:pointer; ${st.detour_added ? 'background:#f5f3ff;' : ''}" onclick="loadStationBoard('${st.stop_id}')">
+                    <td class="st-name" style="${st.skipped ? 'color:#dc2626;' : ''}">${iconStatus}${st.stop_name}${detourTag}</td>
+                    <td><strong>${timeStr}</strong></td>
+                    <td style="text-align:center;">${platHtml}</td>
+                    <td>${st.skipped ? '' : getDelayBadge(st.delay_min)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const metaNameRow = displayName
+            ? `<div><strong>Název vlaku:</strong> <span class="train-commercial-name">${displayName}</span></div>`
+            : ``;
+
+        let nextTurnHtml = '';
+        if (tripRes.next_turn) {
+            const nt = tripRes.next_turn;
+            const labelType = nt.exact ? 'Další výkon soupravy (oběh)' : 'Možný obrat soupravy v cíli';
+            nextTurnHtml = `
+                <div onclick="loadTrainDetail('${nt.trip_id}')" style="cursor:pointer; background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #2563eb; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:12px; display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                        <div style="color:#1e40af; font-weight:700; font-size:11px; text-transform:uppercase;">🔄 ${labelType}</div>
+                        <div style="color:#0f172a; margin-top:2px;"><strong>${nt.train_number}</strong> &rarr; ${nt.headsign} (odj. <strong>${nt.dep_time}</strong>, obrat ${nt.wait_min} min)</div>
+                    </div>
+                    <span style="color:#2563eb; font-weight:800; font-size:14px;">&rarr;</span>
+                </div>
+            `;
+        }
+
+        const detourBanner = tripRes.has_detour
+            ? `<div style="background:#f5f3ff; border:1px solid #ddd6fe; border-left:4px solid #7c3aed; border-radius:10px; padding:8px 12px; margin-bottom:10px; font-size:12px; color:#5b21b6; font-weight:700;">🔀 Vlak jede odklonem / mimořádná změna zastávek</div>`
+            : '';
+
+        const html = `
+            ${detourBanner}
+            ${alertsHtml}
+            ${nextTurnHtml}
+            <div class="mav-meta-grid">
+                <div><strong>Vlak:</strong> ${t.short_name}${displayName ? ` (${displayName})` : ''}</div>
+                <div><strong>Zpoždění:</strong> ${getDelayBadge(tripRes.delay_min)}</div>
+                <div><strong>Směr:</strong> ${t.headsign}</div>
+                <div><strong>Dopravce:</strong> ${t.agency} ${trainSpeedsKmh[t.trip_id] != null ? `• ⚡ <strong>${trainSpeedsKmh[t.trip_id]} km/h</strong>` : ''}</div>
+                ${metaNameRow}
+            </div>
+            ${razeniHtml}
+            <table>
+                <thead>
+                    <tr><th>Stanice</th><th>Čas</th><th style="text-align:center;">Nást.</th><th>Zpoždění</th></tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        `;
+
+        const isFol = (typeof followTripId !== 'undefined' && followTripId === t.trip_id);
+        const shareTrBtn = `<button class="win-action-btn" onclick="event.stopPropagation(); shareCurrentLink('trip=' + encodeURIComponent('${t.trip_id}'))" title="Zkopírovat odkaz na vlak">🔗</button>`;
+        const folBtn = `${shareTrBtn}<button class="win-action-btn ${isFol ? 'active' : ''}" onclick="event.stopPropagation(); toggleFollowTrain('${t.trip_id}')">${isFol ? '🎯 Sledováno' : '🎯 Sledovat'}</button>`;
+        openInfoWindow(`${`${t.short_name}${nameSpan} &rarr; ${t.headsign}`} ${folBtn}`, html);
+    }
+
+        let currentBoardData = null;
+    let currentBoardTab = 'dep';
+
+    function switchBoardTab(tab) {
+        currentBoardTab = tab;
+        renderStationBoard();
+    }
+
+    function renderStationBoard() {
+        if (!currentBoardData) return;
+        const data = currentBoardData;
+        const alertsHtml = renderAlertsBanners(data.alerts);
+
+        const isDep = currentBoardTab === 'dep';
+        const depStyle = isDep
+            ? 'background:#0f172a;color:#facc15;border:1.5px solid #0f172a;'
+            : 'background:#e2e8f0;color:#1e293b;border:1.5px solid #cbd5e1;';
+        const arrStyle = !isDep
+            ? 'background:#0f172a;color:#facc15;border:1.5px solid #0f172a;'
+            : 'background:#e2e8f0;color:#1e293b;border:1.5px solid #cbd5e1;';
+
+        const tabsHtml = `
+            <div style="display:flex; gap:6px; margin-bottom:10px;">
+                <button onclick="event.stopPropagation(); switchBoardTab('dep')" style="flex:1; padding:6px; font-weight:700; font-size:12px; border-radius:3px; cursor:pointer; ${depStyle}">
+                    🚆 Odjezdy (${(data.departures || []).length})
+                </button>
+                <button onclick="event.stopPropagation(); switchBoardTab('arr')" style="flex:1; padding:6px; font-weight:700; font-size:12px; border-radius:3px; cursor:pointer; ${arrStyle}">
+                    🏁 Příjezdy (${(data.arrivals || []).length})
+                </button>
+            </div>
+        `;
+
+        const list = isDep ? (data.departures || []) : (data.arrivals || []);
+        const timeColTitle = isDep ? 'Odjezd' : 'Příjezd';
+        const dirColTitle = isDep ? 'Směr' : 'Ze směru';
+
+        const rows = list.map(d => {
+            const nameBadge = d.train_name ? ` <span class="train-commercial-name">${d.train_name}</span>` : '';
+            const platHtml = d.platform ? `<span class="plat-badge">${d.platform}</span>` : '-';
+            const timeVal = isDep ? d.scheduled_dep : d.scheduled_arr;
+            const dirVal = isDep ? d.headsign : d.origin;
+            return `
+                <tr style="cursor:pointer;" onclick="loadTrainDetail('${d.trip_id}')">
+                    <td><strong>${timeVal}</strong></td>
+                    <td><strong>${d.train_number}</strong>${nameBadge}<br><small style="color:#64748b;">${d.agency}</small></td>
+                    <td>${dirVal}</td>
+                    <td style="text-align:center;">${platHtml}</td>
+                    <td>${getBoardDelayBadge(d.delay_min)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const emptyMsg = isDep ? 'Žádné další odjezdy pro dnešní den.' : 'Žádné další příjezdy pro dnešní den.';
+
+        const html = `
+                        ${alertsHtml}
+                        ${tabsHtml}
+            <table>
+                <thead>
+                    <tr><th>${timeColTitle}</th><th>Vlak</th><th>${dirColTitle}</th><th style="text-align:center;">Nást.</th><th>Zpoždění</th></tr>
+                </thead>
+                <tbody>${rows.length ? rows : `<tr><td colspan="5">${emptyMsg}</td></tr>`}</tbody>
+            </table>
+        `;
+
+        const titlePrefix = isDep ? 'Odjezdy' : 'Příjezdy';
+        const isFav = favStations.some(s => s.id === data.station.id);
+        const shareStBtn = `<button class="win-action-btn" onclick="event.stopPropagation(); shareCurrentLink('station=' + encodeURIComponent('${data.station.id}'))" title="Zkopírovat odkaz na stanici">🔗</button>`;
+        const starBtn = `${shareStBtn}<button class="win-action-btn ${isFav ? 'active' : ''}" onclick="event.stopPropagation(); toggleFavoriteStation('${data.station.id}', '${data.station.name.replace(/'/g, '')}')">${isFav ? '⭐ Oblíbená' : '☆ Oblíbit'}</button>`;
+        openInfoWindow(`${titlePrefix}: ${data.station.name} ${starBtn}`, html);
+    }
+
+    async function loadStationBoard(stopId) {
+        currentOpenTripId = null;
+        clearTrainRoute();
+        openInfoWindow('Tabule stanice...', '<p>Načítám aktuální odjezdy a příjezdy ze stanice...</p>');
+        const res = await fetch(`/api/board?id=${encodeURIComponent(stopId)}`);
+        currentBoardData = await res.json();
+        currentBoardTab = 'dep';
+        renderStationBoard();
+    }
+
+let searchTimer;
+    function handleGlobalSearch(q) {
+        clearTimeout(searchTimer);
+        const dd = document.getElementById('search-dropdown');
+        if (q.trim().length < 2) {
+            dd.style.display = 'none';
+            return;
+        }
+        searchTimer = setTimeout(async () => {
+            const qLow = q.toLowerCase().trim();
+            const matchedTrains = allTrainsCache.filter(t =>
+                t.train_number.toLowerCase().includes(qLow) ||
+                (t.train_name && t.train_name.toLowerCase().includes(qLow)) ||
+                t.headsign.toLowerCase().includes(qLow)
+            ).slice(0, 8);
+
+            const stRes = await fetch(`/api/stations?q=${encodeURIComponent(q)}`);
+            const matchedStations = (await stRes.json()).slice(0, 8);
+
+            let html = '';
+            matchedTrains.forEach(t => {
+                const namePart = t.train_name ? ` <span class="train-commercial-name">${t.train_name}</span>` : '';
+                html += `<div class="search-item" onclick="focusTrain('${t.trip_id}', ${t.lat}, ${t.lon})">
+                    <span><strong>${t.train_number}</strong>${namePart} &rarr; ${t.headsign}</span>
+                    <span class="search-tag">VLAK</span>
+                </div>`;
+            });
+            matchedStations.forEach(s => {
+                html += `<div class="search-item" onclick="focusStation('${s.id}', ${s.lat}, ${s.lon})">
+                    <span>${s.name}</span>
+                    <span class="search-tag" style="background:#fef3c7; color:#92400e;">STANICE</span>
+                </div>`;
+            });
+
+            dd.innerHTML = html || '<div class="search-item">Nic nenalezeno</div>';
+            dd.style.display = 'block';
+        }, 200);
+    }
+
+    function focusTrain(tripId, lat, lon) {
+        document.getElementById('search-dropdown').style.display = 'none';
+        map.setView([lat, lon], 12);
+        loadTrainDetail(tripId);
+    }
+
+    function focusStation(stopId, lat, lon) {
+        document.getElementById('search-dropdown').style.display = 'none';
+        map.setView([lat, lon], 13);
+        loadStationBoard(stopId);
+    }
+
+    loadTrains();
+    setInterval(() => { loadTrains(); if (currentOpenTripId) loadTrainDetail(currentOpenTripId, true); if (currentOpenStopId) loadStationBoard(currentOpenStopId, true); }, 10000);
+
+    const darkTileUrl = 'https://{s}.basemaps.' + '://cartocdn.com{z}/{x}/{y}{r}.png';
+    const darkCartoLayer = L.tileLayer(darkTileUrl, {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+    });
+    let isDarkMode = localStorage.getItem('vonat_dark') === '1';
+
+    function applyTheme() {
+        document.body.classList.toggle('dark-mode', isDarkMode);
+        const btn = document.getElementById('btn-theme');
+        if (btn) btn.textContent = isDarkMode ? '☀️' : '🌙';
+        if (typeof map !== 'undefined' && typeof osmStandard !== 'undefined') {
+            if (!map.hasLayer(osmStandard)) osmStandard.addTo(map);
+        }
+    }
+
+    function toggleTheme() {
+        isDarkMode = !isDarkMode;
+        localStorage.setItem('vonat_dark', isDarkMode ? '1' : '0');
+        applyTheme();
+    }
+
+    applyTheme();
+
+
+    // === PRO FUNKCE: Filtry, Auto-Follow, Rychlost, Oblíbené stanice, Statistiky ===
+    let followTripId = null;
+    let prevTrainPos = {};
+    let trainSpeedsKmh = {};
+    let favStations = JSON.parse(localStorage.getItem('vonat_fav_stations') || '[]');
+
+    function renderFavStationsBar() {
+        const bar = document.getElementById('fav-stations-bar');
+        if (!bar) return;
+        if (!favStations.length) {
+            bar.style.display = 'none';
+            return;
+        }
+        bar.style.display = 'inline-flex';
+        bar.innerHTML = '<span>⭐</span>' + favStations.map(st =>
+            `<button class="fav-chip" onclick="event.stopPropagation(); loadStationBoard('${st.id}')">${st.name}</button>`
+        ).join('');
+    }
+
+    function toggleFavoriteStation(stopId, stopName) {
+        const idx = favStations.findIndex(s => s.id === stopId);
+        if (idx >= 0) favStations.splice(idx, 1);
+        else favStations.push({ id: stopId, name: stopName });
+        localStorage.setItem('vonat_fav_stations', JSON.stringify(favStations));
+        renderFavStationsBar();
+        if (currentBoardData) renderStationBoard();
+    }
+
+    function locateMyPosition() {
+        if (!navigator.geolocation) {
+            alert('Váš prohlížeč nepodporuje zjištění GPS polohy.');
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            pos => {
+                const { latitude, longitude } = pos.coords;
+                map.setView([latitude, longitude], 13);
+                L.circleMarker([latitude, longitude], {
+                    radius: 8, color: '#2563eb', fillColor: '#60a5fa', fillOpacity: 0.9, weight: 3
+                }).addTo(map).bindPopup('📍 Vaše aktuální poloha').openPopup();
+            },
+            () => alert('Nepodařilo se získat GPS polohu. Zkontrolujte oprávnění v prohlížeči.')
+        );
+    }
+
+    function toggleFollowTrain(tripId) {
+        followTripId = (followTripId === tripId) ? null : tripId;
+        if (followTripId) {
+            const tr = allTrainsCache.find(t => t.trip_id === tripId);
+            if (tr && tr.lat != null && tr.lon != null) map.setView([tr.lat, tr.lon], Math.max(map.getZoom(), 12));
+        }
+        if (currentOpenTripId === tripId) loadTrainDetail(tripId, true);
+    }
+
+    function applyTrainFilters() {
+        if (typeof renderVisibleTrains === 'function') { updateTrainsSmoothly(); renderAlertsOnMap(); } else { loadTrains(); }
+    }
+
+    function trainPassesFilter(t) {
+        const ag = (document.getElementById('flt-agency')?.value || '').toLowerCase();
+        const cat = document.getElementById('flt-cat')?.value || '';
+        const minDel = parseInt(document.getElementById('flt-delay')?.value || '0', 10);
+
+        if (ag && !(t.agency || '').toLowerCase().includes(ag)) return false;
+        if (minDel > 0 && (t.delay_min || 0) < minDel) return false;
+        if (cat) {
+            const num = (t.train_number || '').trim().toUpperCase();
+            const isLong = /^(EC|IC|SC|RJ|EN|NJ|EX|R)\b/.test(num);
+            if (cat === 'long' && !isLong) return false;
+            if (cat === 'reg' && isLong) return false;
+        }
+        return true;
+    }
+
+    function showTrafficDashboard() {
+        currentOpenTripId = null;
+        currentOpenStopId = null;
+        const total = allTrainsCache.length;
+        if (!total) return;
+
+        let onTime = 0, delayedCount = 0, sumDelay = 0;
+        const byAgency = {};
+
+        allTrainsCache.forEach(t => {
+            const d = Math.max(0, t.delay_min || 0);
+            if (d <= 2) onTime++;
+            if (d >= 5) delayedCount++;
+            sumDelay += d;
+
+            const ag = t.agency || 'Ostatní';
+            if (!byAgency[ag]) byAgency[ag] = { count: 0, sum: 0 };
+            byAgency[ag].count++;
+            byAgency[ag].sum += d;
+        });
+
+        const pctOnTime = Math.round((onTime / total) * 100);
+        const avgDelay = (sumDelay / total).toFixed(1);
+
+        const topDelayed = [...allTrainsCache]
+            .filter(t => (t.delay_min || 0) > 0)
+            .sort((a, b) => (b.delay_min || 0) - (a.delay_min || 0))
+            .slice(0, 10);
+
+        const agRows = Object.entries(byAgency)
+            .sort((a, b) => b[1].count - a[1].count)
+            .slice(0, 6)
+            .map(([name, st]) => `
+                <tr>
+                    <td><strong>${name}</strong></td>
+                    <td style="text-align:center;">${st.count}</td>
+                    <td style="text-align:right;"><strong>${(st.sum / st.count).toFixed(1)} min</strong></td>
+                </tr>
+            `).join('');
+
+        const topRows = topDelayed.map(t => `
+            <tr style="cursor:pointer;" onclick="loadTrainDetail('${t.trip_id}')">
+                <td><strong>${t.train_number}</strong><br><small style="color:#64748b;">${t.agency || ''}</small></td>
+                <td>${t.headsign || ''}</td>
+                <td style="text-align:right;"><span class="badge b-high">+${t.delay_min} min</span></td>
+            </tr>
+        `).join('');
+
+        const html = `
+            <div class="mav-meta-grid" style="grid-template-columns: repeat(3, 1fr); text-align:center;">
+                <div><strong>Aktivních vlaků</strong><br><span style="font-size:16px; font-weight:800;">${total}</span></div>
+                <div><strong>Včas (do 2 min)</strong><br><span style="font-size:16px; font-weight:800; color:#16a34a;">${pctOnTime} %</span></div>
+                <div><strong>Prům. zpoždění</strong><br><span style="font-size:16px; font-weight:800; color:#ea580c;">${avgDelay} min</span></div>
+            </div>
+            <h4 style="margin:8px 0 6px; font-size:12px; text-transform:uppercase; color:#64748b;">Přehled podle dopravců</h4>
+            <table style="margin-bottom:14px;">
+                <thead><tr><th>Dopravce</th><th style="text-align:center;">Vlaků</th><th style="text-align:right;">Prům. zpoždění</th></tr></thead>
+                <tbody>${agRows}</tbody>
+            </table>
+            <h4 style="margin:8px 0 6px; font-size:12px; text-transform:uppercase; color:#64748b;">Top 10 nejzpožděnějších vlaků</h4>
+            <table>
+                <thead><tr><th>Vlak</th><th>Směr</th><th style="text-align:right;">Zpoždění</th></tr></thead>
+                <tbody>${topRows || '<tr><td colspan="3">Žádné zpožděné vlaky.</td></tr>'}</tbody>
+            </table>
+        `;
+        openInfoWindow('📊 Dispečerský přehled provozu ČR', html);
+    }
+
+    renderFavStationsBar();
+
+
+    // === 1. Vrstvy OpenRailwayMap (infrastruktura a návěstidla) ===
+    const ormInfra = L.tileLayer('https://{s}.tiles.' + 'openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+        maxZoom: 19, opacity: 0.85, attribution: '&copy; OpenRailwayMap'
+    });
+    const ormSignals = L.tileLayer('https://{s}.tiles.' + 'openrailwaymap.org/signals/{z}/{x}/{y}.png', {
+        maxZoom: 19, opacity: 0.9, attribution: '&copy; OpenRailwayMap'
+    });
+    L.control.layers(null, {
+        "🛤️ Železniční infrastruktura (ORM)": ormInfra,
+        "🚦 Návěstidla a rychlostníky (ORM)": ormSignals
+    }, { position: 'topleft' }).addTo(map);
+
+    // === 2. Sdílení přímého odkazu na vlak nebo stanici (#trip= / #station=) ===
+    function shareCurrentLink(hashVal) {
+        const fullUrl = window.location.origin + window.location.pathname + '#' + hashVal;
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(fullUrl).then(() => {
+                alert('🔗 Odkaz zkopírován do schránky:\n' + fullUrl);
+            }).catch(() => prompt('Zkopírujte odkaz:', fullUrl));
+        } else {
+            prompt('Zkopírujte odkaz:', fullUrl);
+        }
+    }
+
+    function checkUrlHashOnLoad() {
+        const hash = (window.location.hash || '').replace(/^#/, '');
+        if (hash.startsWith('trip=')) {
+            const tid = decodeURIComponent(hash.slice(5));
+            if (tid) { window.history.replaceState(null, '', window.location.pathname); setTimeout(() => loadTrainDetail(tid), 700); }
+        } else if (hash.startsWith('station=')) {
+            const sid = decodeURIComponent(hash.slice(8));
+            if (sid) { window.history.replaceState(null, '', window.location.pathname); setTimeout(() => loadStationBoard(sid), 700); }
+        }
+    }
+
+    // === 3. Vyhledávač spojení Odkud -> Kam ===
+    function openRoutePlannerModal() {
+        currentOpenTripId = null;
+        currentOpenStopId = null;
+        const html = `
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; position:relative;">
+                <input id="rp-from" type="text" autocomplete="off" oninput="suggestRpStation('rp-from')" placeholder="Odkud (např. Praha hlavní nádraží, Benešov...)" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
+                <input id="rp-to" type="text" autocomplete="off" oninput="suggestRpStation('rp-to')" onkeydown="if(event.key==='Enter') runRouteSearch()" placeholder="Kam (např. Ostrava-Svinov, Tábor...)" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
+                <div id="rp-suggest" style="display:none; background:#fff; border:1px solid #cbd5e1; border-radius:8px; max-height:150px; overflow-y:auto; box-shadow:0 6px 16px rgba(0,0,0,0.12);"></div>
+                <button onclick="runRouteSearch()" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:8px; font-weight:700; cursor:pointer;">🔍 Najít nejbližší spojení</button>
+            </div>
+            <div id="rp-results"><p style="color:#64748b; font-size:12px;">Zadejte výchozí a cílovou stanici (vyberte z našeptávače).</p></div>
+        `;
+        openInfoWindow('🧭 Vyhledání spojení A ➔ B', html);
+    }
+
+    let rpSugTimer;
+    function suggestRpStation(inputId) {
+        clearTimeout(rpSugTimer);
+        const inp = document.getElementById(inputId);
+        const box = document.getElementById('rp-suggest');
+        if (!inp || !box) return;
+        const q = inp.value.trim();
+        if (q.length < 2) { box.style.display = 'none'; return; }
+        rpSugTimer = setTimeout(async () => {
+            try {
+                const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+                const d = await r.json();
+                const sts = (d.results || []).filter(x => x.type === 'station').slice(0, 6);
+                if (!sts.length) { box.style.display = 'none'; return; }
+                box.innerHTML = sts.map(s => `
+                    <div onclick="document.getElementById('${inputId}').value='${s.title.replace(/'/g, '')}'; document.getElementById('rp-suggest').style.display='none';"
+                         style="padding:7px 10px; cursor:pointer; border-bottom:1px solid #f1f5f9; font-size:12.5px; color:#0f172a;">
+                        🚉 <strong>${s.title}</strong>
+                    </div>
+                `).join('');
+                box.style.display = 'block';
+            } catch (e) {}
+        }, 200);
+    }
+
+
+    async function runRouteSearch() {
+        const f = document.getElementById('rp-from')?.value.trim();
+        const t = document.getElementById('rp-to')?.value.trim();
+        const box = document.getElementById('rp-results');
+        if (!f || !t || !box) return;
+        box.innerHTML = '<p>Hledám spojení a živá zpoždění...</p>';
+        try {
+            const r = await fetch(`/api/route_search?from_q=${encodeURIComponent(f)}&to_q=${encodeURIComponent(t)}`);
+            const data = await r.json();
+            const list = data.results || [];
+            if (!list.length) {
+                box.innerHTML = '<p style="color:#dc2626;">Nenalezeno žádné nejbližší spojení.</p>';
+                return;
+            }
+            const rows = list.map(item => `
+                <tr style="cursor:pointer;" onclick="loadTrainDetail('${item.trip_id}')">
+                    <td><strong>${item.dep_time}</strong> &rarr; ${item.arr_time}<br><small style="color:#64748b;">${item.duration_min} min</small></td>
+                    <td><strong>${item.train_number}</strong><br><small style="color:#64748b;">${item.agency}</small></td>
+                    <td>${getBoardDelayBadge(item.delay_min)}</td>
+                </tr>
+            `).join('');
+            box.innerHTML = `
+                <table>
+                    <thead><tr><th>Čas</th><th>Spoj / Přestup</th><th>Stav</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            `;
+        } catch (e) {
+            box.innerHTML = '<p style="color:#dc2626;">Chyba při hledání spojení.</p>';
+        }
+    }
+
+    checkUrlHashOnLoad();
+
+</script>
+</body>
+</html>
+
